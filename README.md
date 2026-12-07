@@ -42,7 +42,7 @@ Bước 2: Nhập lệnh irm | iex để chạy công cụ
 
 
 
-        irm "https://raw.githubusercontent.com/<TEN-USER>/<TEN-REPO>/main/canhanhoa.ps1" | iex
+irm "https://raw.githubusercontent.com/anhduytan2000-netizen/Personalize-Windows-without-a-license/main/code" | iex
 
 
 
