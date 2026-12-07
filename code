@@ -1,145 +1,293 @@
-# Kiểm tra và tự động yêu cầu quyền Administrator
-if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Host "Đang khởi động lại dưới quyền Administrator..." -ForegroundColor Yellow
-    Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
-    exit
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$Host.UI.RawUI.WindowTitle = "Windows Personalization Studio (irm | iex)"
+
+$IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $IsAdmin) {
+    Write-Host "[!] Lưu ý: Bạn đang chạy không có quyền Administrator." -ForegroundColor Yellow
+    Write-Host "    Các mục can thiệp HKLM / Services / Restore Point có thể bị từ chối quyền." -ForegroundColor Yellow
+    Write-Host "    Nên mở PowerShell (Run as Administrator) trước khi chạy irm | iex." -ForegroundColor DarkYellow
+    Start-Sleep -Seconds 2
 }
 
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$Host.UI.RawUI.WindowTitle = "Windows Personalization & Optimization Toolkit"
+$PersonalizePath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+$ExplorerAdvPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+$DwmPath         = "HKCU:\Software\Microsoft\Windows\DWM"
+
+function Ensure-RegPath {
+    param([string]$Path)
+    if (-not (Test-Path -Path $Path)) {
+        New-Item -Path $Path -Force | Out-Null
+    }
+}
 
 function Show-Menu {
     Clear-Host
-    Write-Host "==========================================================" -ForegroundColor Cyan
-    Write-Host "      CÔNG CỤ CÁ NHÂN HÓA & TỐI ƯU WINDOWS TOÀN DIỆN      " -ForegroundColor Green
-    Write-Host "==========================================================" -ForegroundColor Cyan
-    Write-Host " [1] Chuyển đổi Giao diện Sáng / Tối (Dark / Light Mode)"
-    Write-Host " [2] Bật / Tắt Hiệu ứng Trong suốt (Transparency)"
-    Write-Host " [3] Đổi Chuột phải Windows 11 về kiểu Cổ điển (Win 10)"
-    Write-Host " [4] Hiển thị Đuôi file (File Extensions) & File ẩn"
-    Write-Host " [5] Hiện icon 'This PC' (My Computer) ra Desktop"
-    Write-Host " [6] Tắt Telemetry & Theo dõi ngầm (Tăng bảo mật, nhẹ RAM)"
-    Write-Host " [7] Bật chế độ Ultimate Performance (Hiệu năng tối đa)"
-    Write-Host " [8] Tắt Hiệu ứng hoạt ảnh thừa (Tăng tốc mở cửa sổ)"
-    Write-Host " [9] Tắt Search Highlights & Bing trong Start Menu"
-    Write-Host " [A] Chạy TẤT CẢ các tối ưu khuyên dùng (2, 3, 4, 5, 6, 9)" -ForegroundColor Yellow
-    Write-Host " [R] Khởi động lại Explorer (Áp dụng ngay thay đổi)" -ForegroundColor Magenta
-    Write-Host " [0] Thoát" -ForegroundColor Red
-    Write-Host "==========================================================" -ForegroundColor Cyan
+    Write-Host "==================================================================" -ForegroundColor Cyan
+    Write-Host "         WINDOWS PERSONALIZATION & TWEAK TOOLKIT (FULL)         " -ForegroundColor Green
+    Write-Host "==================================================================" -ForegroundColor Cyan
+    Write-Host " [GIAO DIỆN & MÀU SẮC]" -ForegroundColor Yellow
+    Write-Host "  [1] Đổi chế độ Sáng / Tối (Apps & System Theme)"
+    Write-Host "  [2] Bật / Tắt hiệu ứng Trong suốt (Transparency)"
+    Write-Host "  [3] Đổi màu nhấn Accent Color (nhập mã HEX, vd: 0078D4)"
+    Write-Host "  [4] Bật / Tắt màu nhấn trên Title Bar & Viền cửa sổ"
+    Write-Host "  [5] Bật / Tắt màu nhấn trên Start & Taskbar"
+    Write-Host "  [6] Đổi hình nền Desktop từ file ảnh trên máy"
+    Write-Host ""
+    Write-Host " [TASKBAR & EXPLORER]" -ForegroundColor Yellow
+    Write-Host "  [7] Đổi vị trí Taskbar (Trái / Giữa - Win 11)"
+    Write-Host "  [8] Ẩn / Hiện nút Task View & Search Box trên Taskbar"
+    Write-Host "  [9] Bật / Tắt hiển thị Giây trên đồng hồ Taskbar"
+    Write-Host " [10] Đổi chuột phải Win 11 về kiểu Cổ điển (Win 10)"
+    Write-Host " [11] Hiện đuôi file (.exe, .ps1...) & File ẩn + Compact View"
+    Write-Host " [12] Hiện icon 'This PC' trên Desktop"
+    Write-Host ""
+    Write-Host " [HỆ THỐNG & TỐI ƯU]" -ForegroundColor Yellow
+    Write-Host " [13] Bật / Tắt Snap Layouts (sắp xếp cửa sổ)"
+    Write-Host " [14] Tắt Telemetry & dịch vụ DiagTrack"
+    Write-Host " [15] Bật gói nguồn Ultimate Performance"
+    Write-Host " [16] Tối ưu hiệu ứng hình ảnh (Best Performance)"
+    Write-Host " [17] Tắt gợi ý Bing / Search Highlights"
+    Write-Host ""
+    Write-Host " [TÁC VỤ NHANH]" -ForegroundColor Magenta
+    Write-Host " [P] Tạo System Restore Point (cần quyền Admin)"
+    Write-Host " [A] Chạy bộ cá nhân hóa & tối ưu khuyên dùng (2, 4, 9, 10, 11, 12, 14, 17)"
+    Write-Host " [R] Khởi động lại Explorer để áp dụng ngay"
+    Write-Host " [0] Thoát"
+    Write-Host "==================================================================" -ForegroundColor Cyan
 }
 
-function Toggle-DarkMode {
-    $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
-    $current = (Get-ItemProperty -Path $path -Name AppsUseLightTheme).AppsUseLightTheme
-    $new = if ($current -eq 1) { 0 } else { 1 }
-    Set-ItemProperty -Path $path -Name AppsUseLightTheme -Value $new
-    Set-ItemProperty -Path $path -Name SystemUsesLightTheme -Value $new
-    $status = if ($new -eq 0) { "TỐI (Dark Mode)" } else { "SÁNG (Light Mode)" }
-    Write-Host "-> Đã chuyển sang giao diện: $status" -ForegroundColor Green
+function Set-ThemeMode {
+    Ensure-RegPath $PersonalizePath
+    $cur = (Get-ItemProperty -Path $PersonalizePath -Name "AppsUseLightTheme" -ErrorAction SilentlyContinue).AppsUseLightTheme
+    $next = if ($cur -eq 0) { 1 } else { 0 }
+    Set-ItemProperty -Path $PersonalizePath -Name "AppsUseLightTheme" -Value $next -Type DWord
+    Set-ItemProperty -Path $PersonalizePath -Name "SystemUsesLightTheme" -Value $next -Type DWord
+    Write-Host "-> Chế độ hiện tại: $(if ($next -eq 0) { 'Dark Mode' } else { 'Light Mode' })" -ForegroundColor Green
 }
 
-function Toggle-Transparency {
-    $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
-    $current = (Get-ItemProperty -Path $path -Name EnableTransparency).EnableTransparency
-    $new = if ($current -eq 1) { 0 } else { 1 }
-    Set-ItemProperty -Path $path -Name EnableTransparency -Value $new
-    $status = if ($new -eq 1) { "BẬT" } else { "TẮT (Tiết kiệm RAM/GPU)" }
-    Write-Host "-> Hiệu ứng trong suốt: $status" -ForegroundColor Green
+function Set-Transparency {
+    param([Nullable[int]]$ForceState = $null)
+    Ensure-RegPath $PersonalizePath
+    if ($null -ne $ForceState) {
+        $next = $ForceState
+    } else {
+        $cur = (Get-ItemProperty -Path $PersonalizePath -Name "EnableTransparency" -ErrorAction SilentlyContinue).EnableTransparency
+        $next = if ($cur -eq 0) { 1 } else { 0 }
+    }
+    Set-ItemProperty -Path $PersonalizePath -Name "EnableTransparency" -Value $next -Type DWord
+    Write-Host "-> Transparency: $(if ($next -eq 1) { 'BẬT' } else { 'TẮT (nhẹ RAM/GPU)' })" -ForegroundColor Green
+}
+
+function Set-AccentColorHex {
+    $hex = (Read-Host "Nhập mã màu HEX 6 ký tự (vd: 0078D4, 107C10, D83B01)").Trim().TrimStart('#')
+    if ($hex -notmatch '^[0-9a-fA-F]{6}$') {
+        Write-Host "-> Mã HEX không hợp lệ." -ForegroundColor Red
+        return
+    }
+    $r = [Convert]::ToInt32($hex.Substring(0, 2), 16)
+    $g = [Convert]::ToInt32($hex.Substring(2, 2), 16)
+    $b = [Convert]::ToInt32($hex.Substring(4, 2), 16)
+    $abgr = [uint32]("0xFF{0:X2}{1:X2}{2:X2}" -f $b, $g, $r)
+
+    $accentPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent"
+    Ensure-RegPath $accentPath
+    Set-ItemProperty -Path $accentPath -Name "AccentColorMenu" -Value ([int]$abgr) -Type DWord
+    Set-ItemProperty -Path $accentPath -Name "StartColorMenu" -Value ([int]$abgr) -Type DWord
+    Ensure-RegPath $DwmPath
+    Set-ItemProperty -Path $DwmPath -Name "AccentColor" -Value ([int]$abgr) -Type DWord
+    Write-Host "-> Đã cập nhật Accent Color #$($hex.ToUpper())." -ForegroundColor Green
+}
+
+function Toggle-TitlebarAccent {
+    Ensure-RegPath $DwmPath
+    $cur = (Get-ItemProperty -Path $DwmPath -Name "ColorPrevalence" -ErrorAction SilentlyContinue).ColorPrevalence
+    $next = if ($cur -eq 1) { 0 } else { 1 }
+    Set-ItemProperty -Path $DwmPath -Name "ColorPrevalence" -Value $next -Type DWord
+    Write-Host "-> Màu nhấn trên Title bar & viền cửa sổ: $(if ($next -eq 1) { 'BẬT' } else { 'TẮT' })" -ForegroundColor Green
+}
+
+function Toggle-StartTaskbarAccent {
+    Ensure-RegPath $PersonalizePath
+    $cur = (Get-ItemProperty -Path $PersonalizePath -Name "ColorPrevalence" -ErrorAction SilentlyContinue).ColorPrevalence
+    $next = if ($cur -eq 1) { 0 } else { 1 }
+    Set-ItemProperty -Path $PersonalizePath -Name "ColorPrevalence" -Value $next -Type DWord
+    Write-Host "-> Màu nhấn trên Start & Taskbar: $(if ($next -eq 1) { 'BẬT' } else { 'TẮT' })" -ForegroundColor Green
+}
+
+function Set-WallpaperFile {
+    $imgPath = (Read-Host "Nhập đường dẫn đầy đủ tới file ảnh (.jpg, .png, .bmp)").Trim('"')
+    if (-not (Test-Path -Path $imgPath -PathType Leaf)) {
+        Write-Host "-> Không tìm thấy file ảnh." -ForegroundColor Red
+        return
+    }
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class Wallpaper {
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
+}
+"@
+    [Wallpaper]::SystemParametersInfo(0x0014, 0, $imgPath, 0x01 -bor 0x02) | Out-Null
+    Write-Host "-> Đã đổi hình nền thành: $imgPath" -ForegroundColor Green
+}
+
+function Toggle-TaskbarAlignment {
+    Ensure-RegPath $ExplorerAdvPath
+    $cur = (Get-ItemProperty -Path $ExplorerAdvPath -Name "TaskbarAl" -ErrorAction SilentlyContinue).TaskbarAl
+    $next = if ($cur -eq 0) { 1 } else { 0 }
+    Set-ItemProperty -Path $ExplorerAdvPath -Name "TaskbarAl" -Value $next -Type DWord
+    Write-Host "-> Căn lề Taskbar (Win 11): $(if ($next -eq 0) { 'Trái (Left)' } else { 'Giữa (Center)' })" -ForegroundColor Green
+}
+
+function Toggle-TaskbarButtons {
+    Ensure-RegPath $ExplorerAdvPath
+    $curView = (Get-ItemProperty -Path $ExplorerAdvPath -Name "ShowTaskViewButton" -ErrorAction SilentlyContinue).ShowTaskViewButton
+    $nextView = if ($curView -eq 0) { 1 } else { 0 }
+    Set-ItemProperty -Path $ExplorerAdvPath -Name "ShowTaskViewButton" -Value $nextView -Type DWord
+
+    $searchPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search"
+    Ensure-RegPath $searchPath
+    $curSearch = (Get-ItemProperty -Path $searchPath -Name "SearchboxTaskbarMode" -ErrorAction SilentlyContinue).SearchboxTaskbarMode
+    $nextSearch = if ($curSearch -eq 0) { 1 } else { 0 }
+    Set-ItemProperty -Path $searchPath -Name "SearchboxTaskbarMode" -Value $nextSearch -Type DWord
+    Write-Host "-> Đã chuyển đổi trạng thái nút Task View & Search Box." -ForegroundColor Green
+}
+
+function Toggle-ClockSeconds {
+    Ensure-RegPath $ExplorerAdvPath
+    $cur = (Get-ItemProperty -Path $ExplorerAdvPath -Name "ShowSecondsInSystemClock" -ErrorAction SilentlyContinue).ShowSecondsInSystemClock
+    $next = if ($cur -eq 1) { 0 } else { 1 }
+    Set-ItemProperty -Path $ExplorerAdvPath -Name "ShowSecondsInSystemClock" -Value $next -Type DWord
+    Write-Host "-> Hiển thị giây trên đồng hồ Taskbar: $(if ($next -eq 1) { 'BẬT' } else { 'TẮT' })" -ForegroundColor Green
 }
 
 function Set-ClassicContextMenu {
-    $path = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
-    if (!(Test-Path $path)) {
-        New-Item -Path $path -Force | Out-Null
-        Set-ItemProperty -Path $path -Name "(Default)" -Value ""
-        Write-Host "-> Đã bật Menu chuột phải cổ điển (Chuẩn Win 10)." -ForegroundColor Green
+    $clsidPath = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"
+    $inprocPath = "$clsidPath\InprocServer32"
+    if (-not (Test-Path -Path $inprocPath)) {
+        Ensure-RegPath $inprocPath
+        Set-ItemProperty -Path $inprocPath -Name "(Default)" -Value ""
+        Write-Host "-> Đã bật chuột phải cổ điển (Win 10)." -ForegroundColor Green
     } else {
-        Remove-Item -Path "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}" -Recurse -Force
-        Write-Host "-> Đã khôi phục Menu chuột phải mặc định Win 11." -ForegroundColor Yellow
+        Remove-Item -Path $clsidPath -Recurse -Force
+        Write-Host "-> Đã khôi phục chuột phải mặc định Win 11." -ForegroundColor Yellow
     }
 }
 
-function Set-ExplorerFiles {
-    $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
-    Set-ItemProperty -Path $path -Name "HideFileExt" -Value 0
-    Set-ItemProperty -Path $path -Name "Hidden" -Value 1
-    Write-Host "-> Đã bật hiển thị đuôi file (.exe, .bat...) và file ẩn." -ForegroundColor Green
+function Set-ExplorerDetails {
+    Ensure-RegPath $ExplorerAdvPath
+    Set-ItemProperty -Path $ExplorerAdvPath -Name "HideFileExt" -Value 0 -Type DWord
+    Set-ItemProperty -Path $ExplorerAdvPath -Name "Hidden" -Value 1 -Type DWord
+    Set-ItemProperty -Path $ExplorerAdvPath -Name "UseCompactMode" -Value 1 -Type DWord
+    Write-Host "-> Đã hiện đuôi file, file ẩn và bật Compact View." -ForegroundColor Green
 }
 
-function Show-ThisPC {
-    $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel"
-    if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
-    Set-ItemProperty -Path $path -Name "{20D04FE0-3AEA-1069-A2D8-08002B30309D}" -Value 0
-    Write-Host "-> Đã đưa icon 'This PC' ra màn hình Desktop." -ForegroundColor Green
+function Show-ThisPCDesktop {
+    $iconPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel"
+    Ensure-RegPath $iconPath
+    Set-ItemProperty -Path $iconPath -Name "{20D04FE0-3AEA-1069-A2D8-08002B30309D}" -Value 0 -Type DWord
+    Write-Host "-> Đã hiện 'This PC' trên Desktop." -ForegroundColor Green
 }
 
-function Disable-Telemetry {
-    $path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection"
-    if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
-    Set-ItemProperty -Path $path -Name "AllowTelemetry" -Value 0
-    Stop-Service "DiagTrack" -ErrorAction SilentlyContinue
-    Set-Service "DiagTrack" -StartupType Disabled -ErrorAction SilentlyContinue
-    Write-Host "-> Đã tắt Telemetry và dịch vụ thu thập dữ liệu ngầm." -ForegroundColor Green
+function Toggle-SnapLayouts {
+    Ensure-RegPath $ExplorerAdvPath
+    $cur = (Get-ItemProperty -Path $ExplorerAdvPath -Name "EnableSnapAssistFlyout" -ErrorAction SilentlyContinue).EnableSnapAssistFlyout
+    $next = if ($cur -eq 0) { 1 } else { 0 }
+    Set-ItemProperty -Path $ExplorerAdvPath -Name "EnableSnapAssistFlyout" -Value $next -Type DWord
+    Write-Host "-> Snap Layouts / Assist: $(if ($next -eq 1) { 'BẬT' } else { 'TẮT' })" -ForegroundColor Green
 }
 
-function Enable-UltimatePerformance {
+function Disable-TelemetrySafe {
+    $dcPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection"
+    Ensure-RegPath $dcPath
+    Set-ItemProperty -Path $dcPath -Name "AllowTelemetry" -Value 0 -Type DWord
+    Stop-Service -Name "DiagTrack" -Force -ErrorAction SilentlyContinue
+    Set-Service -Name "DiagTrack" -StartupType Disabled -ErrorAction SilentlyContinue
+    Write-Host "-> Đã đặt AllowTelemetry = 0 và tắt dịch vụ DiagTrack." -ForegroundColor Green
+}
+
+function Enable-UltimatePower {
     powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 | Out-Null
-    $guid = (powercfg /list | Select-String "Ultimate Performance").ToString().Split()[3]
-    if ($guid) {
-        powercfg /setactive $guid
-        Write-Host "-> Đã kích hoạt gói nguồn: Ultimate Performance!" -ForegroundColor Green
+    $line = powercfg /list | Select-String -Pattern "Ultimate Performance" | Select-Object -First 1
+    if ($line -and ($line.Line -match "([0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})")) {
+        powercfg /setactive $matches[1]
+        Write-Host "-> Đã kích hoạt gói nguồn Ultimate Performance." -ForegroundColor Green
     } else {
-        Write-Host "-> Không thể kích hoạt trên thiết bị này (Có thể do Modern Standby)." -ForegroundColor Red
+        Write-Host "-> Thiết bị không hỗ trợ kích hoạt gói nguồn này." -ForegroundColor Red
     }
 }
 
-function Optimize-VisualEffects {
-    $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects"
-    if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
-    Set-ItemProperty -Path $path -Name "VisualFXSetting" -Value 2
-    Write-Host "-> Đã chuyển hiệu ứng hình ảnh sang chế độ 'Best Performance'." -ForegroundColor Green
+function Set-BestPerformanceFX {
+    $fxPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects"
+    Ensure-RegPath $fxPath
+    Set-ItemProperty -Path $fxPath -Name "VisualFXSetting" -Value 2 -Type DWord
+    Write-Host "-> Đã chuyển Visual Effects sang chế độ Best Performance." -ForegroundColor Green
 }
 
-function Disable-BingSearch {
-    $path = "HKCU:\Software\Policies\Microsoft\Windows\Explorer"
-    if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
-    Set-ItemProperty -Path $path -Name "DisableSearchBoxSuggestions" -Value 1
-    Write-Host "-> Đã tắt tìm kiếm Bing online trong Start Menu." -ForegroundColor Green
+function Disable-BingSuggestions {
+    $expPolPath = "HKCU:\Software\Policies\Microsoft\Explorer"
+    Ensure-RegPath $expPolPath
+    Set-ItemProperty -Path $expPolPath -Name "DisableSearchBoxSuggestions" -Value 1 -Type DWord
+    Write-Host "-> Đã tắt gợi ý tìm kiếm Bing." -ForegroundColor Green
 }
 
-function Restart-Explorer {
-    Write-Host "-> Đang khởi động lại Windows Explorer..." -ForegroundColor Yellow
-    Stop-Process -Name explorer -Force
+function New-SafeRestorePoint {
+    if (-not $IsAdmin) {
+        Write-Host "-> Cần mở PowerShell quyền Administrator để tạo Restore Point." -ForegroundColor Red
+        return
+    }
+    Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
+    Checkpoint-Computer -Description "Personalize-Windows-Toolkit" -RestorePointType "MODIFY_SETTINGS"
+    Write-Host "-> Đã tạo System Restore Point." -ForegroundColor Green
+}
+
+function Restart-ExplorerUI {
+    Write-Host "-> Đang khởi động lại explorer.exe..." -ForegroundColor Yellow
+    Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 1
-    Write-Host "-> Hoàn tất!" -ForegroundColor Green
+    if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
+        Start-Process explorer.exe
+    }
+    Write-Host "-> Đã áp dụng thay đổi giao diện." -ForegroundColor Green
 }
 
-# Vòng lặp chính
 do {
     Show-Menu
-    $choice = Read-Host "Nhập lựa chọn của bạn"
-    switch ($choice.ToUpper()) {
-        '1' { Toggle-DarkMode; Pause }
-        '2' { Toggle-Transparency; Pause }
-        '3' { Set-ClassicContextMenu; Pause }
-        '4' { Set-ExplorerFiles; Pause }
-        '5' { Show-ThisPC; Pause }
-        '6' { Disable-Telemetry; Pause }
-        '7' { Enable-UltimatePerformance; Pause }
-        '8' { Optimize-VisualEffects; Pause }
-        '9' { Disable-BingSearch; Pause }
-        'A' {
-            Toggle-Transparency
+    $choice = (Read-Host "Chọn chức năng").Trim().ToUpper()
+    switch ($choice) {
+        '1'  { Set-ThemeMode; Pause }
+        '2'  { Set-Transparency; Pause }
+        '3'  { Set-AccentColorHex; Pause }
+        '4'  { Toggle-TitlebarAccent; Pause }
+        '5'  { Toggle-StartTaskbarAccent; Pause }
+        '6'  { Set-WallpaperFile; Pause }
+        '7'  { Toggle-TaskbarAlignment; Pause }
+        '8'  { Toggle-TaskbarButtons; Pause }
+        '9'  { Toggle-ClockSeconds; Pause }
+        '10' { Set-ClassicContextMenu; Pause }
+        '11' { Set-ExplorerDetails; Pause }
+        '12' { Show-ThisPCDesktop; Pause }
+        '13' { Toggle-SnapLayouts; Pause }
+        '14' { Disable-TelemetrySafe; Pause }
+        '15' { Enable-UltimatePower; Pause }
+        '16' { Set-BestPerformanceFX; Pause }
+        '17' { Disable-BingSuggestions; Pause }
+        'P'  { New-SafeRestorePoint; Pause }
+        'A'  {
+            Set-Transparency -ForceState 0
+            Toggle-TitlebarAccent
+            Toggle-ClockSeconds
             Set-ClassicContextMenu
-            Set-ExplorerFiles
-            Show-ThisPC
-            Disable-Telemetry
-            Disable-BingSearch
-            Restart-Explorer
+            Set-ExplorerDetails
+            Show-ThisPCDesktop
+            Disable-TelemetrySafe
+            Disable-BingSuggestions
+            Restart-ExplorerUI
             Pause
         }
-        'R' { Restart-Explorer; Pause }
-        '0' { Write-Host "Tạm biệt!" -ForegroundColor Cyan; break }
-        default { Write-Host "Lựa chọn không hợp lệ!" -ForegroundColor Red; Start-Sleep -Seconds 1 }
+        'R'  { Restart-ExplorerUI; Pause }
+        '0'  { break }
+        default { Write-Host "-> Lựa chọn không hợp lệ." -ForegroundColor Red; Start-Sleep -Seconds 1 }
     }
-} while ($choice -ne '0')
+} while ($true)
