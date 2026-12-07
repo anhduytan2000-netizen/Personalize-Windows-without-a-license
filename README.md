@@ -45,7 +45,6 @@ Bước 2: Nhập lệnh irm | iex để chạy công cụ
 irm "https://raw.githubusercontent.com/anhduytan2000-netizen/Personalize-Windows-without-a-license/main/code" | iex
 
 
-
         (Ghi chú: Hãy thay <TEN-USER> và <TEN-REPO> bằng tên tài khoản 
 
         và tên kho lưu trữ GitHub thực tế của bạn).
