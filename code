@@ -1,0 +1,145 @@
+# Kiểm tra và tự động yêu cầu quyền Administrator
+if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Write-Host "Đang khởi động lại dưới quyền Administrator..." -ForegroundColor Yellow
+    Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
+    exit
+}
+
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$Host.UI.RawUI.WindowTitle = "Windows Personalization & Optimization Toolkit"
+
+function Show-Menu {
+    Clear-Host
+    Write-Host "==========================================================" -ForegroundColor Cyan
+    Write-Host "      CÔNG CỤ CÁ NHÂN HÓA & TỐI ƯU WINDOWS TOÀN DIỆN      " -ForegroundColor Green
+    Write-Host "==========================================================" -ForegroundColor Cyan
+    Write-Host " [1] Chuyển đổi Giao diện Sáng / Tối (Dark / Light Mode)"
+    Write-Host " [2] Bật / Tắt Hiệu ứng Trong suốt (Transparency)"
+    Write-Host " [3] Đổi Chuột phải Windows 11 về kiểu Cổ điển (Win 10)"
+    Write-Host " [4] Hiển thị Đuôi file (File Extensions) & File ẩn"
+    Write-Host " [5] Hiện icon 'This PC' (My Computer) ra Desktop"
+    Write-Host " [6] Tắt Telemetry & Theo dõi ngầm (Tăng bảo mật, nhẹ RAM)"
+    Write-Host " [7] Bật chế độ Ultimate Performance (Hiệu năng tối đa)"
+    Write-Host " [8] Tắt Hiệu ứng hoạt ảnh thừa (Tăng tốc mở cửa sổ)"
+    Write-Host " [9] Tắt Search Highlights & Bing trong Start Menu"
+    Write-Host " [A] Chạy TẤT CẢ các tối ưu khuyên dùng (2, 3, 4, 5, 6, 9)" -ForegroundColor Yellow
+    Write-Host " [R] Khởi động lại Explorer (Áp dụng ngay thay đổi)" -ForegroundColor Magenta
+    Write-Host " [0] Thoát" -ForegroundColor Red
+    Write-Host "==========================================================" -ForegroundColor Cyan
+}
+
+function Toggle-DarkMode {
+    $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+    $current = (Get-ItemProperty -Path $path -Name AppsUseLightTheme).AppsUseLightTheme
+    $new = if ($current -eq 1) { 0 } else { 1 }
+    Set-ItemProperty -Path $path -Name AppsUseLightTheme -Value $new
+    Set-ItemProperty -Path $path -Name SystemUsesLightTheme -Value $new
+    $status = if ($new -eq 0) { "TỐI (Dark Mode)" } else { "SÁNG (Light Mode)" }
+    Write-Host "-> Đã chuyển sang giao diện: $status" -ForegroundColor Green
+}
+
+function Toggle-Transparency {
+    $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+    $current = (Get-ItemProperty -Path $path -Name EnableTransparency).EnableTransparency
+    $new = if ($current -eq 1) { 0 } else { 1 }
+    Set-ItemProperty -Path $path -Name EnableTransparency -Value $new
+    $status = if ($new -eq 1) { "BẬT" } else { "TẮT (Tiết kiệm RAM/GPU)" }
+    Write-Host "-> Hiệu ứng trong suốt: $status" -ForegroundColor Green
+}
+
+function Set-ClassicContextMenu {
+    $path = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
+    if (!(Test-Path $path)) {
+        New-Item -Path $path -Force | Out-Null
+        Set-ItemProperty -Path $path -Name "(Default)" -Value ""
+        Write-Host "-> Đã bật Menu chuột phải cổ điển (Chuẩn Win 10)." -ForegroundColor Green
+    } else {
+        Remove-Item -Path "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}" -Recurse -Force
+        Write-Host "-> Đã khôi phục Menu chuột phải mặc định Win 11." -ForegroundColor Yellow
+    }
+}
+
+function Set-ExplorerFiles {
+    $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+    Set-ItemProperty -Path $path -Name "HideFileExt" -Value 0
+    Set-ItemProperty -Path $path -Name "Hidden" -Value 1
+    Write-Host "-> Đã bật hiển thị đuôi file (.exe, .bat...) và file ẩn." -ForegroundColor Green
+}
+
+function Show-ThisPC {
+    $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel"
+    if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
+    Set-ItemProperty -Path $path -Name "{20D04FE0-3AEA-1069-A2D8-08002B30309D}" -Value 0
+    Write-Host "-> Đã đưa icon 'This PC' ra màn hình Desktop." -ForegroundColor Green
+}
+
+function Disable-Telemetry {
+    $path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection"
+    if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
+    Set-ItemProperty -Path $path -Name "AllowTelemetry" -Value 0
+    Stop-Service "DiagTrack" -ErrorAction SilentlyContinue
+    Set-Service "DiagTrack" -StartupType Disabled -ErrorAction SilentlyContinue
+    Write-Host "-> Đã tắt Telemetry và dịch vụ thu thập dữ liệu ngầm." -ForegroundColor Green
+}
+
+function Enable-UltimatePerformance {
+    powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 | Out-Null
+    $guid = (powercfg /list | Select-String "Ultimate Performance").ToString().Split()[3]
+    if ($guid) {
+        powercfg /setactive $guid
+        Write-Host "-> Đã kích hoạt gói nguồn: Ultimate Performance!" -ForegroundColor Green
+    } else {
+        Write-Host "-> Không thể kích hoạt trên thiết bị này (Có thể do Modern Standby)." -ForegroundColor Red
+    }
+}
+
+function Optimize-VisualEffects {
+    $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects"
+    if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
+    Set-ItemProperty -Path $path -Name "VisualFXSetting" -Value 2
+    Write-Host "-> Đã chuyển hiệu ứng hình ảnh sang chế độ 'Best Performance'." -ForegroundColor Green
+}
+
+function Disable-BingSearch {
+    $path = "HKCU:\Software\Policies\Microsoft\Windows\Explorer"
+    if (!(Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
+    Set-ItemProperty -Path $path -Name "DisableSearchBoxSuggestions" -Value 1
+    Write-Host "-> Đã tắt tìm kiếm Bing online trong Start Menu." -ForegroundColor Green
+}
+
+function Restart-Explorer {
+    Write-Host "-> Đang khởi động lại Windows Explorer..." -ForegroundColor Yellow
+    Stop-Process -Name explorer -Force
+    Start-Sleep -Seconds 1
+    Write-Host "-> Hoàn tất!" -ForegroundColor Green
+}
+
+# Vòng lặp chính
+do {
+    Show-Menu
+    $choice = Read-Host "Nhập lựa chọn của bạn"
+    switch ($choice.ToUpper()) {
+        '1' { Toggle-DarkMode; Pause }
+        '2' { Toggle-Transparency; Pause }
+        '3' { Set-ClassicContextMenu; Pause }
+        '4' { Set-ExplorerFiles; Pause }
+        '5' { Show-ThisPC; Pause }
+        '6' { Disable-Telemetry; Pause }
+        '7' { Enable-UltimatePerformance; Pause }
+        '8' { Optimize-VisualEffects; Pause }
+        '9' { Disable-BingSearch; Pause }
+        'A' {
+            Toggle-Transparency
+            Set-ClassicContextMenu
+            Set-ExplorerFiles
+            Show-ThisPC
+            Disable-Telemetry
+            Disable-BingSearch
+            Restart-Explorer
+            Pause
+        }
+        'R' { Restart-Explorer; Pause }
+        '0' { Write-Host "Tạm biệt!" -ForegroundColor Cyan; break }
+        default { Write-Host "Lựa chọn không hợp lệ!" -ForegroundColor Red; Start-Sleep -Seconds 1 }
+    }
+} while ($choice -ne '0')
